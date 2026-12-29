@@ -1,0 +1,11 @@
+bnidp/.github
+
+The reusable workflows and the Renovate preset are adapted from the repositories `github-workflows`
+and `.github` of https://github.com/homelab-selfuryon, which are licensed under the Apache License
+2.0 (see LICENSE).
+
+Changes: devenv and Nix are replaced by mise; the CUE render, the manifests artifact, the pull
+request to gitops and octo-sts are removed (Kargo discovers the image); the image is pushed by
+digest, scanned for both platforms, signed and attested before the version tag is created; the
+image is built for linux/amd64 and linux/arm64; the Renovate preset is rewritten for mise, cargo,
+Helm, Flux, GitHub Actions and Dockerfile.
