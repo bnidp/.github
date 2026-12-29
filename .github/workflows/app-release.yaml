@@ -8,8 +8,8 @@ name: App release
 #
 # Nothing here writes to gitops: Kargo discovers the image by its tag.
 #
-# Order, because Kargo promotes whatever tag it sees: the image is first pushed by digest only, with
-# no tag. It is then scanned (a critical vulnerability that has a fix stops the release, so such an
+# Order, because Kargo promotes whatever version it sees: the image is first pushed without one
+# (build-image.yaml). It is then scanned (a critical vulnerability that has a fix stops the release, so such an
 # image is never signed), signed and attested, and the signature and attestation are verified. Only
 # then is `v<semver>` pointed at that digest. The tag therefore cannot exist for an image that was
 # not scanned and signed. Cosign's own `sha256-<digest>.sig/.att` tags are not semver and are
@@ -30,17 +30,13 @@ env:
   GRYPE_VERSION: v0.122.1
 
 jobs:
-  release:
+  validate:
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 90 # arm64 under QEMU on an amd64 runner is slow
+    timeout-minutes: 5
     permissions:
       contents: read
-      packages: write # push the image
-      id-token: write # keyless cosign
-    concurrency:
-      group: app-release-${{ github.repository }}
-      cancel-in-progress: false
+      packages: read # does the version exist already?
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +52,6 @@ jobs:
           password: ${{ github.token }}
 
       - name: Validate the release
-        id: release
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::tag ${VERSION} is not v<semver>"; exit 1; }
@@ -68,33 +63,33 @@ jobs:
             exit 1
           fi
           grep -q 'not found' <<<"$out" || { echo "::error::cannot tell whether ${image}:${VERSION} exists: ${out}"; exit 1; }
-          echo "image=${image}" >> "$GITHUB_OUTPUT"
         env:
           VERSION: ${{ github.ref_name }}
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
+  build:
+    needs: validate
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ github.ref_name }}
 
-      - name: Set up buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # No tag yet: the image exists only as a digest.
-      - name: Build and push by digest
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      packages: write # signature and tag
+      id-token: write # keyless cosign
+    steps:
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          context: .
-          file: Containerfile
-          platforms: linux/amd64,linux/arm64
-          outputs: type=image,name=${{ steps.release.outputs.image }},push-by-digest=true,name-canonical=true,push=true
-          provenance: mode=max,version=v1
-          sbom: true
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ github.ref_name }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -120,14 +115,14 @@ jobs:
           date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/scan-finished"
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
-          IMAGE: ${{ steps.release.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
 
       - name: Sign the image
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
         env:
-          IMAGE: ${{ steps.release.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
 
       # Cosign's `vuln` predicate around the grype reports of both platforms.
       - name: Attest the scan
@@ -145,8 +140,8 @@ jobs:
           }' "$RUNNER_TEMP/grype-amd64.json" "$RUNNER_TEMP/grype-arm64.json" > "$RUNNER_TEMP/vuln.json"
           cosign attest --yes --type vuln --predicate "$RUNNER_TEMP/vuln.json" "${IMAGE}@${DIGEST}"
         env:
-          IMAGE: ${{ steps.release.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
 
       # What a verifier (Kyverno) will check, checked here before the tag exists.
       - name: Verify the signature and the attestation
@@ -161,8 +156,8 @@ jobs:
           cosign verify "${flags[@]}" "${IMAGE}@${DIGEST}" > /dev/null
           cosign verify-attestation --type vuln "${flags[@]}" "${IMAGE}@${DIGEST}" > /dev/null
         env:
-          IMAGE: ${{ steps.release.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
 
       # The version tag appears here and nowhere earlier. It points at the digest that was scanned
       # and signed; imagetools adds the tag to the existing index without changing it.
@@ -174,6 +169,6 @@ jobs:
           [[ "$published" == "$DIGEST" ]] || { echo "::error::${IMAGE}:${VERSION} is ${published}, expected ${DIGEST}"; exit 1; }
           echo "Released \`${IMAGE}:${VERSION}\` (\`${DIGEST}\`)" >> "$GITHUB_STEP_SUMMARY"
         env:
-          IMAGE: ${{ steps.release.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
           VERSION: ${{ github.ref_name }}
