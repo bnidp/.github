@@ -1,0 +1,77 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared Renovate preset of the bnidp org. Use as: local>bnidp/.github",
+  "extends": ["config:best-practices"],
+  "enabledManagers": [
+    "mise",
+    "cargo",
+    "helmv3",
+    "flux",
+    "github-actions",
+    "dockerfile",
+    "custom.regex"
+  ],
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "dependencyDashboard": { "enabled": true },
+  "labels": ["renovate"],
+  "prHourlyLimit": 6,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": ["renovate", "security"],
+    "minimumReleaseAge": null,
+    "prCreation": "immediate",
+    "semanticCommitType": "fix",
+    "description": "Security fixes skip the soak and the hourly limit; fix(deps) makes release-please cut a patch release so the fix ships."
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"],
+    "description": "Weekly refresh of Cargo.lock and, through mise, of mise.lock."
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Grype version used by app-release.yaml (GRYPE_VERSION: vX.Y.Z).",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["GRYPE_VERSION:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "anchore/grype",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Pin every GitHub Action and reusable workflow to a commit SHA, with the version in a comment.",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
+    {
+      "description": "Pin container base images to a digest.",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true
+    },
+    {
+      "description": "Automerge only patch and digest updates (digest pins included); minor and major wait for a person.",
+      "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest"],
+      "automerge": true
+    },
+    {
+      "description": "The Rust version is named in mise.toml and in the Containerfile build stage: one PR.",
+      "matchDepNames": ["rust"],
+      "groupName": "rust"
+    },
+    {
+      "description": "The org's own reusable workflows are our releases: no soak, one PR for all the calls, never automerged because a bump changes the signing identity.",
+      "matchPackageNames": ["bnidp/.github"],
+      "minimumReleaseAge": null,
+      "groupName": "bnidp workflows",
+      "automerge": false
+    }
+  ],
+  "dockerfile": {
+    "managerFilePatterns": ["/(^|/)(Docker|Container)file(\\.[^/]*)?$/"]
+  }
+}
