@@ -1,0 +1,110 @@
+name: App preview
+
+# Reusable: builds the image of a preview environment for one pull request. Language neutral: it
+# builds the Containerfile at the root of the calling repository.
+#
+#   ghcr.io/<owner>/<repo>:pr-<n>-<full head sha>   multi-arch index with SBOM and provenance,
+#                                                   cosign signed
+#
+# Same order as app-release: pushed by digest, signed, and only then tagged, so the tag cannot
+# exist for an unsigned image. There is no scan: a preview is short-lived and never promoted. The
+# signature carries this workflow's identity (app-preview.yaml), which the staging and prod policies
+# do not accept.
+#
+# Runs only for pull requests of the same repository that carry the `preview` label: a fork must
+# not get a token that can push.
+#
+# Caller permissions: contents: read, packages: write, id-token: write.
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  preview:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'preview')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90 # arm64 under QEMU on an amd64 runner is slow
+    permissions:
+      contents: read
+      packages: write # push the image
+      id-token: write # keyless cosign
+    concurrency:
+      group: app-preview-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # The head commit, not the merge commit: the tag names the sha that was built.
+      - name: Check out the head of the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Resolve the image name and tag
+        id: preview
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::invalid PR number ${PR}"; exit 1; }
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::invalid head sha ${HEAD_SHA}"; exit 1; }
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "tag=pr-${PR}-${HEAD_SHA}"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # No tag yet: the image exists only as a digest.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Containerfile
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ steps.preview.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max,version=v1
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.pull_request.head.sha }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the image
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+        env:
+          IMAGE: ${{ steps.preview.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      - name: Publish the preview tag
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${IMAGE}:${TAG}" "${IMAGE}@${DIGEST}"
+          published=$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{.Manifest.Digest}}')
+          [[ "$published" == "$DIGEST" ]] || { echo "::error::${IMAGE}:${TAG} is ${published}, expected ${DIGEST}"; exit 1; }
+          echo "Preview \`${IMAGE}:${TAG}\` (\`${DIGEST}\`)" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          IMAGE: ${{ steps.preview.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAG: ${{ steps.preview.outputs.tag }}

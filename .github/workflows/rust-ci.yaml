@@ -1,0 +1,67 @@
+name: Rust CI
+
+# Reusable: checks of a Rust app repository with the tools of its own mise.toml, as on a laptop:
+# `mise run lint` (rustfmt, clippy with warnings denied, cargo-deny) and `mise run test`, then a
+# render of every deploy/values-<env>.yaml with the platform chart, so a values file that the chart
+# rejects fails the pull request and not the promotion.
+#
+# Caller permissions: contents: read.
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the tools of mise.toml
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+          install_args: --locked
+          cache: false
+
+      - name: Lint
+        run: mise run lint
+
+      - name: Test
+        run: mise run test
+
+      # charts/app is read from the default branch: the check answers whether the app renders with
+      # the chart that Kargo will use. The chart is public and read with the job's own token.
+      - name: Check out the platform chart
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/platform
+          path: platform
+          sparse-checkout: charts/app
+          persist-credentials: false
+
+      # The platform values are dummies: the check is about the shape of the app's own values.
+      - name: Render deploy/ with charts/app
+        run: |
+          set -euo pipefail
+          app="${GITHUB_REPOSITORY#*/}"
+          mise x -- helm dependency build platform/charts/app
+          for env in preview staging prod; do
+            [[ -f "deploy/values-${env}.yaml" ]] || { echo "::error::deploy/values-${env}.yaml is missing"; exit 1; }
+            mise x -- helm template "$app" platform/charts/app \
+              --values deploy/values.yaml \
+              --values "deploy/values-${env}.yaml" \
+              --set platform.team=ci \
+              --set "platform.env=${env}" \
+              --set "platform.app=${app}" \
+              --set platform.version=v0.0.0 \
+              --set platform.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 \
+              --set "platform.host=${app}.lab.localhost" > /dev/null
+          done
