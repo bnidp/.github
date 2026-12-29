@@ -47,21 +47,5 @@ jobs:
           sparse-checkout: charts/app
           persist-credentials: false
 
-      # The platform values are dummies: the check is about the shape of the app's own values.
       - name: Render deploy/ with charts/app
-        run: |
-          set -euo pipefail
-          app="${GITHUB_REPOSITORY#*/}"
-          mise x -- helm dependency build platform/charts/app
-          for env in preview staging prod; do
-            [[ -f "deploy/values-${env}.yaml" ]] || { echo "::error::deploy/values-${env}.yaml is missing"; exit 1; }
-            mise x -- helm template "$app" platform/charts/app \
-              --values deploy/values.yaml \
-              --values "deploy/values-${env}.yaml" \
-              --set platform.team=ci \
-              --set "platform.env=${env}" \
-              --set "platform.app=${app}" \
-              --set platform.version=v0.0.0 \
-              --set platform.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 \
-              --set "platform.host=${app}.lab.localhost" > /dev/null
-          done
+        run: mise x -- platform/charts/app/check-values.sh "${GITHUB_REPOSITORY#*/}" deploy
