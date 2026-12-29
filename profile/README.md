@@ -13,7 +13,7 @@ built to be read.
 | Repository | What it is |
 |---|---|
 | [`platform`](https://github.com/bnidp/platform) | Clusters, components, charts, policies and the catalog of teams and apps. |
-| [`gitops`](https://github.com/bnidp/gitops) | The rendered manifests of every app, one branch per environment, written by Kargo. |
+| [`gitops`](https://github.com/bnidp/gitops) | Which version of every app runs where, one small file per environment, written by Kargo. |
 | [`.github`](https://github.com/bnidp/.github) | Reusable workflows, the Renovate preset, this profile and the community health files. |
 | [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Template of a Rust app: service, `deploy/` values, Containerfile and CI. |
 
