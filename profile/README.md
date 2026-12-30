@@ -27,7 +27,8 @@ proves it, and what is still missing.
 | [`platform`](https://github.com/bnidp/platform) | The cluster, its components and policies, the Helm chart of all apps, and the catalog of teams |
 | [`gitops`](https://github.com/bnidp/gitops) | Which version of every app runs where: one small file per app and environment, written by Kargo |
 | [`.github`](https://github.com/bnidp/.github) | Shared build and release workflows, Renovate settings and this page |
-| [`go-app-template`](https://github.com/bnidp/go-app-template), [`node-app-template`](https://github.com/bnidp/node-app-template), [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Where new apps start: a service, its `deploy/` values, tests, a hardened image and CI |
+| [`dotnet-app-template`](https://github.com/bnidp/dotnet-app-template), [`go-app-template`](https://github.com/bnidp/go-app-template), [`java-app-template`](https://github.com/bnidp/java-app-template), [`node-app-template`](https://github.com/bnidp/node-app-template), [`python-app-template`](https://github.com/bnidp/python-app-template), [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Where new apps start: a service, its `deploy/` values, tests, a hardened image and CI. [What each one costs](https://github.com/bnidp/platform/blob/main/docs/template-benchmark.md) |
+| [`demo-apps`](https://github.com/bnidp/demo-apps) | Six small apps of two teams, one per language: calls between apps and teams, a database, secrets, autoscaling, a worker |
 
 ## What it is made of
 
