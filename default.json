@@ -88,7 +88,14 @@
       "minimumReleaseAge": null,
       "groupName": "bnidp workflows",
       "automerge": false
-    }
+    },
+    {
+      "description": "What kind of update it is, to sort the pull requests by.",
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["update: major"]
+    },
+    { "matchUpdateTypes": ["minor"], "addLabels": ["update: minor"] },
+    { "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest", "lockFileMaintenance"], "addLabels": ["update: patch"] }
   ],
   "dockerfile": {
     "managerFilePatterns": ["/(^|/)(Docker|Container)file(\\.[^/]*)?$/"]
