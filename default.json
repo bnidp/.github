@@ -46,6 +46,12 @@
   ],
   "packageRules": [
     {
+      "description": "Ask in the Dependency Dashboard first: actionlint has to know a new runner, and typescript-eslint a new major of TypeScript.",
+      "matchPackageNames": ["ubuntu", "typescript"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "Pin every GitHub Action and reusable workflow to a commit SHA, with the version in a comment.",
       "matchManagers": ["github-actions"],
       "pinDigests": true
