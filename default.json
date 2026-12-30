@@ -5,6 +5,8 @@
   "enabledManagers": [
     "mise",
     "cargo",
+    "gomod",
+    "npm",
     "helmv3",
     "flux",
     "github-actions",
@@ -30,7 +32,7 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["before 6am on monday"],
-    "description": "Weekly refresh of Cargo.lock and, through mise, of mise.lock."
+    "description": "Weekly refresh of Cargo.lock, package-lock.json and, through mise, of mise.lock."
   },
   "customManagers": [
     {
@@ -62,6 +64,17 @@
       "description": "The Rust version is named in mise.toml and in the Containerfile build stage: one PR.",
       "matchDepNames": ["rust"],
       "groupName": "rust"
+    },
+    {
+      "description": "The Go version is named in mise.toml, in go.mod and in the Containerfile build stage: one PR.",
+      "matchDepNames": ["go", "golang"],
+      "groupName": "go",
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "The Node.js version is named in mise.toml and in the Containerfile: one PR. The runtime image has it too.",
+      "matchDepNames": ["node", "/^gcr\\.io/distroless/nodejs/"],
+      "groupName": "node"
     },
     {
       "description": "The org's own reusable workflows are our releases: no soak, one PR for all the calls, never automerged because a bump changes the signing identity.",

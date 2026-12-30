@@ -5,6 +5,8 @@ name: Rust CI
 # render of every deploy/values-<env>.yaml with the platform chart, so a values file that the chart
 # rejects fails the pull request and not the promotion.
 #
+# Kept for repositories without the task `conformance`; app-ci.yaml does the same and runs it.
+#
 # Caller permissions: contents: read.
 
 on:

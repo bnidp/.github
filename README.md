@@ -11,14 +11,18 @@ from an app repository.
 
 | Workflow | Caller | Does |
 |---|---|---|
-| `rust-ci.yaml` | app pull request and `main` | `mise run lint` (rustfmt, clippy, cargo-deny), `mise run test`, a render of every `deploy/values-<env>.yaml` with `platform/charts/app` |
+| `app-ci.yaml` | app pull request and `main` | `mise run lint`, `mise run test`, a render of every `deploy/values-<env>.yaml` with `platform/charts/app`, `mise run conformance` |
+| `rust-ci.yaml` | the same, for repositories without the task `conformance` | the same without conformance |
 | `app-release.yaml` | app tag `v*` | build amd64 and arm64 with SBOM and provenance, scan, cosign sign, attest the scan, then tag |
 | `app-preview.yaml` | app pull request labelled `preview`, same repository only | build, sign, tag `pr-<n>-<head sha>` |
 | `lint-workflows.yaml` | every repository | actionlint and zizmor |
 
-Only `rust-ci.yaml` knows a language. `app-release` and `app-preview` build the `Containerfile` at
-the root of the calling repository, so a template for another language needs its own `<lang>-ci.yaml`
-here and nothing else.
+None of them knows a language: that is in the caller's `mise.toml` and `Containerfile`. A template for
+another language needs nothing here except its package manager and version groups in the Renovate preset.
+
+`app-release.yaml` is accepted by the cluster at listed commits only (`policies/image-signatures.yaml` in
+`platform`). Before a repository calls it at a new commit, that commit has to be in the list, also when
+the file itself did not change.
 
 ### Release order
 
@@ -34,14 +38,14 @@ The signature identity is
 ### What a caller needs
 
 - `permissions` on the calling job as stated in the header of each workflow.
-- `mise.toml` with the tools the workflow uses: `rust-ci` needs what `mise run lint` and
-  `mise run test` need, plus `helm`; `lint-workflows` needs `actionlint` and `zizmor`.
+- `mise.toml` with the tools the workflow uses: `app-ci` needs what `mise run lint` and
+  `mise run test` need, plus `helm`, `yq` and `jq`; `lint-workflows` needs `actionlint` and `zizmor`.
 - A `Containerfile` at the root (release, preview).
 
 ## Renovate preset
 
 `default.json`; a repository extends it with `local>bnidp/.github`. It enables the mise, cargo,
-Helm, Flux, GitHub Actions and Dockerfile managers, pins digests, applies a three day soak
+Go, npm, Helm, Flux, GitHub Actions and Dockerfile managers, pins digests, applies a three day soak
 (none for the org's own workflows), and automerges patch and digest updates only.
 
 ## Development

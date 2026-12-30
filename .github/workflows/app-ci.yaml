@@ -1,0 +1,58 @@
+name: App CI
+
+# Reusable: checks of an app repository in any language, with the tools of its own mise.toml, as on a
+# laptop: `mise run lint` (format, static analysis, known vulnerabilities, licences) and `mise run test`, a
+# render of every deploy/values-<env>.yaml with the platform chart, so a values file that the chart
+# rejects fails the pull request and not the promotion, and `mise run conformance`: the image is built and
+# run as the platform runs it, and must behave as docs/contracts.md of the platform demands.
+#
+# The language is only in the caller's mise.toml and Containerfile.
+#
+# Caller permissions: contents: read.
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the tools of mise.toml
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+          install_args: --locked
+          cache: false
+
+      - name: Lint
+        run: mise run lint
+
+      - name: Test
+        run: mise run test
+
+      # charts/app is read from the default branch: the check answers whether the app renders with
+      # the chart that Kargo will use. The chart is public and read with the job's own token.
+      - name: Check out the platform chart
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/platform
+          path: platform
+          sparse-checkout: charts/app
+          persist-credentials: false
+
+      - name: Render deploy/ with charts/app
+        run: mise x -- platform/charts/app/check-values.sh "${GITHUB_REPOSITORY#*/}" deploy
+
+      # The script is charts/app/conformance.sh of the platform, on its default branch like the chart.
+      - name: Conformance
+        run: mise run conformance
