@@ -7,6 +7,11 @@
     "cargo",
     "gomod",
     "npm",
+    "nuget",
+    "gradle",
+    "gradle-wrapper",
+    "pep621",
+    "pyenv",
     "helmv3",
     "flux",
     "github-actions",
@@ -32,7 +37,7 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["before 6am on monday"],
-    "description": "Weekly refresh of Cargo.lock, package-lock.json and, through mise, of mise.lock."
+    "description": "Weekly refresh of Cargo.lock, package-lock.json, packages.lock.json, gradle.lockfile, uv.lock and, through mise, of mise.lock."
   },
   "customManagers": [
     {
@@ -42,6 +47,14 @@
       "matchStrings": ["GRYPE_VERSION:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
       "depNameTemplate": "anchore/grype",
       "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "The .NET SDK in mise.toml, for which the manager mise has no datasource.",
+      "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
+      "matchStrings": ["(^|\\n)dotnet = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""],
+      "depNameTemplate": "dotnet-sdk",
+      "datasourceTemplate": "dotnet-version"
     }
   ],
   "packageRules": [
@@ -70,7 +83,7 @@
     {
       "description": "Only Docker Hub says when a tag was published. Elsewhere the soak never applied, and asking for it is a warning on every run.",
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/**", "gcr.io/**", "quay.io/**", "xpkg.crossplane.io/**"],
+      "matchPackageNames": ["ghcr.io/**", "gcr.io/**", "mcr.microsoft.com/**", "quay.io/**", "xpkg.crossplane.io/**"],
       "minimumReleaseAge": null
     },
     {
@@ -88,6 +101,32 @@
       "description": "The Node.js version is named in mise.toml and in the Containerfile: one PR. The runtime image has it too.",
       "matchDepNames": ["node", "/^gcr\\.io/distroless/nodejs/"],
       "groupName": "node"
+    },
+    {
+      "description": "Ask first: Java and .NET stay on LTS versions.",
+      "matchDepNames": ["eclipse-temurin", "dotnet-sdk", "/^mcr\\.microsoft\\.com/dotnet//"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The .NET SDK is named in mise.toml, in global.json and in the Containerfile build stage, and the runtime image is released with it: one PR.",
+      "matchDepNames": ["dotnet-sdk", "/^mcr\\.microsoft\\.com/dotnet//"],
+      "groupName": "dotnet"
+    },
+    {
+      "description": "The Python version is named in mise.toml and in .python-version: one PR. A new minor version needs wheels of every package: ask first.",
+      "matchDepNames": ["python"],
+      "groupName": "python"
+    },
+    {
+      "matchDepNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "uv is named in mise.toml and in the Containerfile build stage: one PR.",
+      "matchDepNames": ["uv", "ghcr.io/astral-sh/uv"],
+      "groupName": "uv"
     },
     {
       "description": "The org's own reusable workflows are our releases: no soak, one PR for all the calls, never automerged because a bump changes the signing identity.",
