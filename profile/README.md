@@ -20,7 +20,12 @@ apps. Everything here is public and built to be read.
 
 ## How it fits together
 
-![Three flows: an approved ticket changes the platform repository, which Flux deploys; a release of an app becomes a signed image, which Kargo proposes in the gitops repository; the owning team approves production, and Argo CD deploys it](https://raw.githubusercontent.com/bnidp/.github/main/profile/images/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bnidp/docs/main/diagrams/overview-dark.svg">
+  <img alt="Two paths. A Jira ticket changes the platform repository, and Flux deploys its signed content as platform services. A product team merges to its app repository, a release makes a scanned and signed image, Kargo opens a pull request in gitops, where the team approves production, and Argo CD deploys the app to staging and production." src="https://raw.githubusercontent.com/bnidp/docs/main/diagrams/overview-light.svg">
+</picture>
+
+The [documentation](https://github.com/bnidp/docs) shows how to get a team, release an app and run the platform.
 
 ## Ready for production?
 
@@ -34,6 +39,7 @@ proves it, and what is still missing.
 | Repository | What it is |
 |---|---|
 | [`platform`](https://github.com/bnidp/platform) | The cluster, its components and policies, the Helm chart of all apps, and the catalog of teams |
+| [`docs`](https://github.com/bnidp/docs) | How the platform works and how to use it, in short pages with diagrams |
 | [`gitops`](https://github.com/bnidp/gitops) | Which version of every app runs where: one small file per app and environment, written by Kargo |
 | [`.github`](https://github.com/bnidp/.github) | Shared build and release workflows, Renovate settings and this page |
 | [`dotnet-app-template`](https://github.com/bnidp/dotnet-app-template), [`go-app-template`](https://github.com/bnidp/go-app-template), [`java-app-template`](https://github.com/bnidp/java-app-template), [`node-app-template`](https://github.com/bnidp/node-app-template), [`python-app-template`](https://github.com/bnidp/python-app-template), [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Where new apps start: a service, its `deploy/` values, tests, a hardened image and CI. [What each one costs](https://github.com/bnidp/platform/blob/main/docs/template-benchmark.md) |
