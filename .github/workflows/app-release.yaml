@@ -1,9 +1,18 @@
 name: App release
 
-# Reusable: releases an app from a `v*` tag that is on the default branch. Language neutral: it
-# builds the Containerfile at the root of the calling repository.
+# Reusable: releases an app from a tag that is on the default branch. Language neutral: it builds the
+# Containerfile of the app.
 #
-#   ghcr.io/<owner>/<repo>:v<semver>   multi-arch index (linux/amd64, linux/arm64) with buildx SBOM
+#   Tag                App                            Folder
+#   v<semver>          the name of the repository     the root
+#   <app>-v<semver>    <app>, if the catalog of the   its `path` in the catalog
+#                      platform has it in this
+#                      repository
+#
+# There are no inputs: which app an image is signed as follows from the tag and the catalog alone, so a
+# repository that apps share cannot sign the code of one as another, nor as an app of another repository.
+#
+#   ghcr.io/<owner>/<app>:v<semver>    multi-arch index (linux/amd64, linux/arm64) with buildx SBOM
 #                                      and SLSA provenance, scanned, cosign signed, scan attested
 #
 # Nothing here writes to gitops: Kargo discovers the image by its tag.
@@ -31,18 +40,30 @@ env:
 
 jobs:
   validate:
-    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       packages: read # does the version exist already?
+    outputs:
+      app: ${{ steps.release.outputs.app }}
+      path: ${{ steps.release.outputs.path }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0 # the tag must be reachable from main
+
+      - name: Check out the catalog of the platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/platform
+          path: platform
+          sparse-checkout: catalog
+          persist-credentials: false
 
       - name: Log in to ghcr.io
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -52,19 +73,33 @@ jobs:
           password: ${{ github.token }}
 
       - name: Validate the release
+        id: release
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::tag ${VERSION} is not v<semver>"; exit 1; }
-          git merge-base --is-ancestor HEAD origin/main || { echo "::error::tag ${VERSION} is not on main"; exit 1; }
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          # A release tag is immutable: a re-run must not move it to a rebuilt image.
-          if out=$(docker buildx imagetools inspect "${image}:${VERSION}" 2>&1); then
-            echo "::error::${image}:${VERSION} already exists"
+          semver='v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'
+          if [[ "$TAG" =~ ^${semver}$ ]]; then
+            app=${GITHUB_REPOSITORY#*/} path=. version=$TAG
+          elif [[ "$TAG" =~ ^([a-z][a-z0-9-]{1,38}[a-z0-9])-(${semver})$ ]]; then
+            app=${BASH_REMATCH[1]} version=${BASH_REMATCH[2]}
+            path=$(yq --no-doc --output-format json --indent 0 '.apps[]' platform/catalog/teams/*.yaml |
+              jq --raw-output --arg app "$app" --arg repository "${GITHUB_REPOSITORY#*/}" \
+                'select(.name == $app and .repository == $repository) | .path')
+            [[ -n "$path" ]] || { echo "::error::the catalog of the platform has no app ${app} in ${GITHUB_REPOSITORY}"; exit 1; }
+          else
+            echo "::error::tag ${TAG} is neither v<semver> nor <app>-v<semver>"
             exit 1
           fi
-          grep -q 'not found' <<<"$out" || { echo "::error::cannot tell whether ${image}:${VERSION} exists: ${out}"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::tag ${TAG} is not on main"; exit 1; }
+          { echo "app=${app}"; echo "path=${path}"; echo "version=${version}"; } >> "$GITHUB_OUTPUT"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${app,,}"
+          # A release tag is immutable: a re-run must not move it to a rebuilt image.
+          if out=$(docker buildx imagetools inspect "${image}:${version}" 2>&1); then
+            echo "::error::${image}:${version} already exists"
+            exit 1
+          fi
+          grep -q 'not found' <<<"$out" || { echo "::error::cannot tell whether ${image}:${version} exists: ${out}"; exit 1; }
         env:
-          VERSION: ${{ github.ref_name }}
+          TAG: ${{ github.ref_name }}
 
   build:
     needs: validate
@@ -73,11 +108,13 @@ jobs:
       packages: write
     uses: ./.github/workflows/build-image.yaml
     with:
+      app: ${{ needs.validate.outputs.app }}
+      path: ${{ needs.validate.outputs.path }}
       ref: ${{ github.sha }}
-      version: ${{ github.ref_name }}
+      version: ${{ needs.validate.outputs.version }}
 
   release:
-    needs: build
+    needs: [validate, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -171,4 +208,4 @@ jobs:
         env:
           IMAGE: ${{ needs.build.outputs.image }}
           DIGEST: ${{ needs.build.outputs.digest }}
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ needs.validate.outputs.version }}

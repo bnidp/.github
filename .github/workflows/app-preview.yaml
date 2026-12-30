@@ -1,9 +1,10 @@
 name: App preview
 
 # Reusable: builds the image of a preview environment for one pull request. Language neutral: it
-# builds the Containerfile at the root of the calling repository.
+# builds the Containerfile at the root of the calling repository, whose name is the name of the app, or with
+# the input `path` that of an app in a folder, whose name is the name of the folder.
 #
-#   ghcr.io/<owner>/<repo>:pr-<n>-<full head sha>   multi-arch index with SBOM and provenance,
+#   ghcr.io/<owner>/<app>:pr-<n>-<full head sha>   multi-arch index with SBOM and provenance,
 #                                                   cosign signed
 #
 # Same order as app-release: built (build-image.yaml), signed, and only then tagged, so the tag cannot
@@ -11,28 +12,59 @@ name: App preview
 # signature carries this workflow's identity (app-preview.yaml), which the staging and prod policies
 # do not accept.
 #
-# Runs only for pull requests of the same repository that carry the `preview` label: a fork must
-# not get a token that can push.
+# Runs only for pull requests of the same repository that carry the label `preview`, for an app in a folder
+# `preview-<app>`: a fork must not get a token that can push.
 #
 # Caller permissions: contents: read, packages: write, id-token: write.
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      path:
+        description: Folder of the app, in a repository that apps share
+        type: string
+        required: false
+        default: .
 
 permissions: {}
 
 jobs:
-  # The head commit, not the merge commit: the tag names the sha that was built.
-  build:
+  app:
     if: >-
       github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'preview')
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      name: ${{ steps.app.outputs.name }}
+      label: ${{ steps.app.outputs.label }}
+    steps:
+      - name: Name the app
+        id: app
+        run: |
+          set -euo pipefail
+          if [[ "$APP_PATH" == . ]]; then
+            name=${GITHUB_REPOSITORY#*/} label=preview
+          else
+            [[ "$APP_PATH" =~ ^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$ ]] || { echo "::error::path is not a folder like apps/orders"; exit 1; }
+            name=${APP_PATH##*/} label=preview-${APP_PATH##*/}
+          fi
+          { echo "name=${name}"; echo "label=${label}"; } >> "$GITHUB_OUTPUT"
+        env:
+          APP_PATH: ${{ inputs.path }}
+
+  # The head commit, not the merge commit: the tag names the sha that was built.
+  build:
+    needs: app
+    if: contains(github.event.pull_request.labels.*.name, needs.app.outputs.label)
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/build-image.yaml
     with:
+      app: ${{ needs.app.outputs.name }}
+      path: ${{ inputs.path }}
       ref: ${{ github.event.pull_request.head.sha }}
       version: pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
 
