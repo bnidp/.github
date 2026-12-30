@@ -13,6 +13,13 @@ Everything here is public and built to be read.
 4. **Promote.** Production needs the approval of the owning team. Traffic moves in steps of 20, 50 and 100 %, and goes
    back by itself when errors rise.
 
+## Ready for production?
+
+Platform and templates are measured against LearnKube's
+[Kubernetes production readiness checklist](https://learnkube.com/production-best-practices) of 40 items.
+[Where each item stands](https://github.com/bnidp/platform/blob/main/docs/production-readiness.md): what does it, what
+proves it, and what is still missing.
+
 ## Repositories
 
 | Repository | What it is |
