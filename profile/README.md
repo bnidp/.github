@@ -9,8 +9,7 @@ apps. Everything here is public and built to be read.
 ## How an app gets to production
 
 1. **Ask.** A [ticket in Jira](https://github.com/bnidp/platform/blob/main/docs/jira.md) creates the team, its access
-   and a repository from a template, and comments on it change them. The platform team approves with a comment. Without
-   Jira, forms on GitHub do the same.
+   and a repository from a template, and comments on it change them. The platform team approves with a comment.
 2. **Try.** The label `preview` on a pull request deploys it under an address of its own.
 3. **Release.** Merging the release pull request builds the image, scans it and signs it. Staging follows by itself.
 4. **Promote.** Production needs the approval of the owning team. Traffic moves in steps of 20, 50 and 100 %, and goes
@@ -51,7 +50,7 @@ proves it, and what is still missing.
 |---|---|
 | Cluster and network | kind, Cilium, Envoy Gateway, cert-manager |
 | Deployment | Flux for the platform; Argo CD, Argo Rollouts and Kargo for the apps |
-| Self-service | Jira or GitHub issue forms, Crossplane |
+| Self-service | Jira, Crossplane |
 | Sign-in and secrets | Kanidm, OpenBao, External Secrets |
 | Supply chain | cosign, Grype, Trivy, Kyverno, Renovate |
 | Data | CloudNativePG with backups |
