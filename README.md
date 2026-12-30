@@ -12,7 +12,6 @@ from an app repository.
 | Workflow | Caller | Does |
 |---|---|---|
 | `app-ci.yaml` | app pull request and `main` | `mise run lint`, `mise run test`, a render of every `deploy/values-<env>.yaml` with `platform/charts/app`, `mise run conformance` |
-| `rust-ci.yaml` | the same, for repositories without the task `conformance` | the same without conformance |
 | `app-release.yaml` | app tag `v*`, or `<app>-v*` where apps share a repository | build amd64 and arm64 with SBOM and provenance, scan, cosign sign, attest the scan, then tag |
 | `app-preview.yaml` | app pull request labelled `preview`, or `preview-<app>`, same repository only | build, sign, tag `pr-<n>-<head sha>` |
 | `lint-workflows.yaml` | every repository | actionlint and zizmor |
