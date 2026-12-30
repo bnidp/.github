@@ -52,8 +52,9 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Pin every GitHub Action and reusable workflow to a commit SHA, with the version in a comment.",
+      "description": "Pin every GitHub Action and reusable workflow to a commit SHA, with the version in a comment. Runners and inputs of actions, like the version of mise, have none.",
       "matchManagers": ["github-actions"],
+      "matchDepTypes": ["!uses-with", "!github-runner"],
       "pinDigests": true
     },
     {
@@ -65,6 +66,12 @@
       "description": "Automerge only patch and digest updates (digest pins included); minor and major wait for a person.",
       "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest"],
       "automerge": true
+    },
+    {
+      "description": "Only Docker Hub says when a tag was published. Elsewhere the soak never applied, and asking for it is a warning on every run.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/**", "gcr.io/**", "quay.io/**", "xpkg.crossplane.io/**"],
+      "minimumReleaseAge": null
     },
     {
       "description": "The Rust version is named in mise.toml and in the Containerfile build stage: one PR.",
