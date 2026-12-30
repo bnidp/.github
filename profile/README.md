@@ -1,21 +1,45 @@
 # bnidp
 
-A small internal developer platform that runs on a local Kubernetes cluster: product teams push a
-tag, the platform builds, scans, signs, promotes and runs the app. Everything here is public and
-built to be read.
+A small internal developer platform on a local Kubernetes cluster. A product team fills in a form and gets a
+repository, a pipeline and three environments; the platform builds, scans, signs, deploys and backs up its apps.
+Everything here is public and built to be read.
 
-- **GitOps, pull only.** CI builds and signs an image; nothing in CI holds cluster credentials.
-  Kargo discovers the signed image, renders the app's chart into `gitops` and Argo CD syncs it.
-- **Signed and scanned before it exists.** A release tag appears on an image only after the scan
-  passed and the cosign signature (keyless, GitHub OIDC) was verified.
-- **Pinned.** Actions by commit SHA, images by digest, charts by version; Renovate moves them.
+## How an app gets to production
+
+1. **Ask.** An [onboarding issue](https://github.com/bnidp/platform/issues/new/choose) creates the team, its access
+   and a repository from a template. Nobody runs a command.
+2. **Try.** The label `preview` on a pull request deploys it under an address of its own.
+3. **Release.** Merging the release pull request builds the image, scans it and signs it. Staging follows by itself.
+4. **Promote.** Production needs the approval of the owning team. Traffic moves in steps of 20, 50 and 100 %, and goes
+   back by itself when errors rise.
+
+## Repositories
 
 | Repository | What it is |
 |---|---|
-| [`platform`](https://github.com/bnidp/platform) | Clusters, components, charts, policies and the catalog of teams and apps. |
-| [`gitops`](https://github.com/bnidp/gitops) | Which version of every app runs where, one small file per environment, written by Kargo. |
-| [`.github`](https://github.com/bnidp/.github) | Reusable workflows, the Renovate preset, this profile and the community health files. |
-| [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Template of a Rust app: service, `deploy/` values, Containerfile and CI. |
+| [`platform`](https://github.com/bnidp/platform) | The cluster, its components and policies, the Helm chart of all apps, and the catalog of teams |
+| [`gitops`](https://github.com/bnidp/gitops) | Which version of every app runs where: one small file per app and environment, written by Kargo |
+| [`.github`](https://github.com/bnidp/.github) | Shared build and release workflows, Renovate settings and this page |
+| [`go-app-template`](https://github.com/bnidp/go-app-template), [`node-app-template`](https://github.com/bnidp/node-app-template), [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Where new apps start: a service, its `deploy/` values, tests, a hardened image and CI |
 
-See [CONTRIBUTING](https://github.com/bnidp/.github/blob/main/CONTRIBUTING.md) to contribute and
+## What it is made of
+
+| For | Used |
+|---|---|
+| Cluster and network | kind, Cilium, Envoy Gateway, cert-manager |
+| Deployment | Flux for the platform; Argo CD, Argo Rollouts and Kargo for the apps |
+| Self-service | GitHub issue forms, Crossplane |
+| Sign-in and secrets | Kanidm, OpenBao, External Secrets |
+| Supply chain | cosign, Grype, Kyverno, Renovate |
+| Data and metrics | CloudNativePG with backups, VictoriaMetrics |
+
+## Rules it keeps
+
+- **Pull only.** CI holds no cluster credentials. The cluster fetches what is signed and approved in git.
+- **Signed or refused.** Staging and production start only images that our release workflow signed.
+- **Pinned.** Actions by commit, images by digest, charts by version. Renovate proposes every update.
+- **Closed by default.** An app reaches only what it declares, and a team sees only its own apps.
+
+[Contracts](https://github.com/bnidp/platform/blob/main/docs/contracts.md) explain the decisions. See
+[CONTRIBUTING](https://github.com/bnidp/.github/blob/main/CONTRIBUTING.md) to contribute and
 [SECURITY](https://github.com/bnidp/.github/blob/main/SECURITY.md) to report a vulnerability.
