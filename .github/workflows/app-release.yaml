@@ -27,7 +27,7 @@ permissions: {}
 
 env:
   # Renovate keeps this current (custom manager of the org preset).
-  GRYPE_VERSION: v0.122.1
+  GRYPE_VERSION: v0.124.0
 
 jobs:
   validate:
