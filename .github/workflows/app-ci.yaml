@@ -6,12 +6,19 @@ name: App CI
 # rejects fails the pull request and not the promotion, and `mise run conformance`: the image is built and
 # run as the platform runs it, and must behave as docs/contracts.md of the platform demands.
 #
-# The language is only in the caller's mise.toml and Containerfile.
+# The language is only in the caller's mise.toml and Containerfile. With the input `path` all of it happens in
+# that folder, whose name is the name of the app.
 #
 # Caller permissions: contents: read.
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      path:
+        description: Folder of the app, in a repository that apps share
+        type: string
+        required: false
+        default: .
 
 permissions: {}
 
@@ -21,6 +28,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.path }}
     steps:
       - name: Check out the app
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +43,7 @@ jobs:
           version: 2026.12.21
           install_args: --locked
           cache: false
+          working_directory: ${{ inputs.path }}
 
       - name: Lint
         run: mise run lint
@@ -51,7 +62,10 @@ jobs:
           persist-credentials: false
 
       - name: Render deploy/ with charts/app
-        run: mise x -- platform/charts/app/check-values.sh "${GITHUB_REPOSITORY#*/}" deploy
+        run: |
+          set -euo pipefail
+          app=$(basename "$PWD")
+          mise x -- "$GITHUB_WORKSPACE/platform/charts/app/check-values.sh" "$app" deploy
 
       # The script is charts/app/conformance.sh of the platform, on its default branch like the chart.
       - name: Conformance

@@ -13,8 +13,8 @@ from an app repository.
 |---|---|---|
 | `app-ci.yaml` | app pull request and `main` | `mise run lint`, `mise run test`, a render of every `deploy/values-<env>.yaml` with `platform/charts/app`, `mise run conformance` |
 | `rust-ci.yaml` | the same, for repositories without the task `conformance` | the same without conformance |
-| `app-release.yaml` | app tag `v*` | build amd64 and arm64 with SBOM and provenance, scan, cosign sign, attest the scan, then tag |
-| `app-preview.yaml` | app pull request labelled `preview`, same repository only | build, sign, tag `pr-<n>-<head sha>` |
+| `app-release.yaml` | app tag `v*`, or `<app>-v*` where apps share a repository | build amd64 and arm64 with SBOM and provenance, scan, cosign sign, attest the scan, then tag |
+| `app-preview.yaml` | app pull request labelled `preview`, or `preview-<app>`, same repository only | build, sign, tag `pr-<n>-<head sha>` |
 | `lint-workflows.yaml` | every repository | actionlint and zizmor |
 
 None of them knows a language: that is in the caller's `mise.toml` and `Containerfile`. A template for
@@ -23,6 +23,15 @@ another language needs nothing here except its package manager and version group
 `app-release.yaml` is accepted by the cluster at listed commits only (`policies/image-signatures.yaml` in
 `platform`). Before a repository calls it at a new commit, that commit has to be in the list, also when
 the file itself did not change.
+
+### Several apps in one repository
+
+`app-ci` and `app-preview` take the input `path`, the folder of one app, such as `apps/orders`: its name is the
+name of the app, and it has everything a repository of its own would have at its root, `mise.toml` and
+`Containerfile` included. The caller runs them once per app, for the apps a change concerns.
+
+`app-release` takes no input. The tag `orders-v1.2.0` names the app, the catalog of `platform` says in which
+folder of which repository it is, and any other repository is refused.
 
 ### Release order
 
@@ -40,7 +49,7 @@ The signature identity is
 - `permissions` on the calling job as stated in the header of each workflow.
 - `mise.toml` with the tools the workflow uses: `app-ci` needs what `mise run lint` and
   `mise run test` need, plus `helm`, `yq` and `jq`; `lint-workflows` needs `actionlint` and `zizmor`.
-- A `Containerfile` at the root (release, preview).
+- A `Containerfile` at the root, or in the folder of the app (release, preview).
 
 ## Renovate preset
 
