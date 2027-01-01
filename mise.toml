@@ -10,7 +10,7 @@ lockfile = true
 node = "26.15.1"
 # @yarnpkg/libzip 3.2.2 was published by its maintainer without provenance (3.2.0 had it): the
 # one exception, reviewed against the npm metadata (same repository, registry signature present).
-"npm:renovate" = { version = "45.57.0", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
+"npm:renovate" = { version = "45.57.3", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 
 [tasks."lint:workflows"]
 description = "actionlint (which runs shellcheck on every run: block) and zizmor, offline"
